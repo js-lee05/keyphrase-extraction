@@ -49,38 +49,7 @@
 
 ## 🏗️ 파이프라인
 
-```mermaid
-flowchart LR
-    IN["📄 입력<br/>title + abstract"]
-
-    subgraph PRE["전처리"]
-        direction TB
-        P1["결측·이상치·중복 제거"]
-        P2["#lt;formula#gt; · #lt;digit#gt; 치환<br/>공백 정규화"]
-        P1 --> P2
-    end
-
-    subgraph S1["Stage 1 · Candidate Generation"]
-        direction TB
-        G1["SciBART 파인튜닝<br/>(KP20k 샘플)"]
-        G2["Beam Search<br/>후보 KP 생성 · 중복 제거"]
-        G3["Present / Absent 분리"]
-        G1 --> G2 --> G3
-    end
-
-    subgraph S2["Stage 2 · Reranking"]
-        direction TB
-        R1["후보 전처리<br/>노이즈 · 길이 필터 · 중복 제거"]
-        R2["임베딩<br/>SciBERT / MPNet / MiniLM"]
-        R3["MMR 재순위<br/>+ Score Fusion"]
-        R1 --> R2 --> R3
-    end
-
-    OUT["🔑 Top-K 키프레이즈"]
-    EV["📏 평가<br/>F1@5 · F1@M · ILD · SR"]
-
-    IN --> PRE --> S1 --> S2 --> OUT --> EV
-```
+<img src="assets/pipeline.webp" alt="학술 논문에서 핵심 개념을 생성하는 과정">
 
 **MMR**
 

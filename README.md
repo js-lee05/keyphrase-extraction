@@ -49,17 +49,37 @@
 
 ## 🏗️ 파이프라인
 
-```
-title + abstract
-   └─ 전처리 (결측·이상치 제거 · 중복 제거 · <formula>/<digit> 치환 · 공백 정규화)
-       └─ Stage 1: Candidate Generation
-            • SciBART 파인튜닝 (KP20k 샘플)
-            • Beam Search → 후보 KP 생성 → 중복 제거 → Present / Absent 분리
-       └─ Stage 2: Reranking
-            • 후보 전처리 (노이즈 · 길이 필터 · 중복 제거)
-            • 임베딩 (SciBERT / MPNet / MiniLM) → 문서–후보 코사인 유사도
-            • MMR 재순위  (+ Score Fusion: α·beam_score + (1−α)·cosine)
-       └─ 평가 (Porter Stemmer 기반 exact match)
+```mermaid
+flowchart LR
+    IN["📄 입력<br/>title + abstract"]
+
+    subgraph PRE["전처리"]
+        direction TB
+        P1["결측·이상치·중복 제거"]
+        P2["#lt;formula#gt; · #lt;digit#gt; 치환<br/>공백 정규화"]
+        P1 --> P2
+    end
+
+    subgraph S1["Stage 1 · Candidate Generation"]
+        direction TB
+        G1["SciBART 파인튜닝<br/>(KP20k 샘플)"]
+        G2["Beam Search<br/>후보 KP 생성 · 중복 제거"]
+        G3["Present / Absent 분리"]
+        G1 --> G2 --> G3
+    end
+
+    subgraph S2["Stage 2 · Reranking"]
+        direction TB
+        R1["후보 전처리<br/>노이즈 · 길이 필터 · 중복 제거"]
+        R2["임베딩<br/>SciBERT / MPNet / MiniLM"]
+        R3["MMR 재순위<br/>+ Score Fusion"]
+        R1 --> R2 --> R3
+    end
+
+    OUT["🔑 Top-K 키프레이즈"]
+    EV["📏 평가<br/>F1@5 · F1@M · ILD · SR"]
+
+    IN --> PRE --> S1 --> S2 --> OUT --> EV
 ```
 
 **MMR**
@@ -220,13 +240,21 @@ FastAPI 추론 서버(`/predict`, `/health`)와 Streamlit UI로 구성된 데모
 
 ### 실행 방법 (`modeling` 브랜치)
 
+> **Python 3.10 필요** — SciBART 지원 transformers(4.30.0.dev0)가 `tokenizers<0.14`를 요구하며, 이 버전은 Python 3.12 이상용 휠이 없어 설치가 실패합니다.
+> 아래 버전 조합으로 설치 → 평가 → 소규모 파인튜닝·후보 생성까지 동작을 확인했습니다 (macOS, Apple Silicon).
+
 ```bash
-python -m venv .venv
+git clone -b modeling https://github.com/js-lee05/keyphrase-extraction.git
+cd keyphrase-extraction
+
+python3.10 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+
+# 의존성 (버전 고정)
+pip install torch==2.2.2 numpy==1.26.4 datasets==4.0.0 pyarrow==15.0.0 \
+            accelerate==0.30.1 sentencepiece==0.2.0 nltk==3.8.1 pandas==2.2.2 tqdm==4.66.4
 
 # SciBART 지원 transformers 설치
-pip uninstall -y transformers
 git clone https://github.com/xiaowu0162/transformers.git -b scibart-integration
 cd transformers && pip install -e . && cd ..
 
@@ -234,3 +262,7 @@ python run_finetuning.py            # 파인튜닝 → outputs/scibart/
 python run_candidate_generation.py  # 후보 생성 → results/predictions.json, .csv
 python run_evaluation.py            # Overall / Present / Absent P·R·F1
 ```
+
+- `datasets`는 4.0 이상이어야 합니다. 저장된 Arrow 데이터의 메타데이터가 `List` 타입(4.x 형식)이라 2.x에서는 로드되지 않고, 5.x는 `huggingface-hub>=1.0`을 요구해 SciBART transformers와 충돌합니다.
+- `run_evaluation.py`는 저장된 `results/predictions.json`만 읽으므로 학습 없이 바로 실행됩니다.
+- `run_candidate_generation.py`는 `run_finetuning.py`가 만든 `outputs/scibart/` 모델이 있어야 실행됩니다.
